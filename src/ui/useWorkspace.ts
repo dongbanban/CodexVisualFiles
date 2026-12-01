@@ -14,7 +14,7 @@ import {
 } from "../shared.js";
 import { type CodeSelection } from "./CodeView.js";
 import { toast } from "sonner";
-import { rpc, ToolError } from "./bridge.js";
+import { bridge, rpc, ToolError } from "./bridge.js";
 import { ancestors, errorText } from "./file-utils.js";
 import { useWorkspaceSearch } from "./useWorkspaceSearch.js";
 import type { OpenTarget } from "./file-utils.js";
@@ -84,16 +84,36 @@ export function useWorkspace(binding: Binding) {
   );
   const call = useCallback(
     async <T>(name: string, args: Record<string, unknown>): Promise<T> => {
-      if (blocked.current) throw blocked.current;
+      const blockedError = blocked.current;
+      if (
+        blockedError &&
+        (blockedError.code !== "WORKSPACE_THREAD_MISMATCH" ||
+          name !== "visualfiles_read" ||
+          args.action !== "snapshot")
+      )
+        throw blockedError;
       try {
-        return await rpc<T>(name, { bindingId: binding.bindingId, ...args });
+        const data = await rpc<T>(name, {
+          bindingId: binding.bindingId,
+          ...args,
+        });
+        if (blockedError && blocked.current === blockedError) {
+          blocked.current = null;
+          if (alive.current) setConnectionError("");
+        }
+        return data;
       } catch (error) {
         if (
           error instanceof ToolError &&
           error.code?.startsWith("WORKSPACE_")
         ) {
           blocked.current = error;
-          if (alive.current) setConnectionError(error.message);
+          if (alive.current)
+            setConnectionError(
+              error.code === "WORKSPACE_THREAD_MISMATCH"
+                ? "已暂停同步，返回原对话后将自动恢复"
+                : error.message,
+            );
         }
         throw error;
       }
@@ -181,7 +201,8 @@ export function useWorkspace(binding: Binding) {
     return true;
   }, setError);
   const refresh = useCallback((): Promise<boolean> => {
-    if (blocked.current) return Promise.resolve(false);
+    if (blocked.current && blocked.current.code !== "WORKSPACE_THREAD_MISMATCH")
+      return Promise.resolve(false);
     if (polling.current) return polling.current;
     setRefreshing(true);
     const request = (async () => {
@@ -280,11 +301,20 @@ export function useWorkspace(binding: Binding) {
     }
   };
   useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => {
+    const resume = () => {
       if (!document.hidden) void refresh();
-    }, 2000);
-    return () => clearInterval(timer);
+    };
+    resume();
+    const timer = setInterval(resume, 2000);
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    bridge.addEventListener("hostcontextchanged", resume);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+      bridge.removeEventListener("hostcontextchanged", resume);
+    };
   }, [refresh]);
   useEffect(() => {
     void refresh();
@@ -297,11 +327,13 @@ export function useWorkspace(binding: Binding) {
     const timer = setTimeout(() => {
       if (blocked.current) return;
       void call("visualfiles_save_state", { state: stored }).catch((error) => {
+        if (error instanceof ToolError && error.code?.startsWith("WORKSPACE_"))
+          return;
         if (alive.current) setError(`浏览状态保存失败：${errorText(error)}`);
       });
     }, 200);
     return () => clearTimeout(timer);
-  }, [stored, call]);
+  }, [stored, call, connectionError]);
   const search = useWorkspaceSearch(
     query,
     stored,

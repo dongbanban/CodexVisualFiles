@@ -106,6 +106,7 @@ serveStdio(() => {
             "utf8",
           ),
           _meta: {
+            ui: { permissions: { clipboardWrite: {} } },
             "openai/ui": {
               preferredDisplayMode: "fullscreen",
               availableDisplayModes: ["inline", "fullscreen"],

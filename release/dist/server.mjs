@@ -245900,7 +245900,7 @@ import { readFile as readFile5 } from "node:fs/promises";
 
 // src/shared.ts
 var VERSION = "0.7.17";
-var BUILD_ID = true ? "d5cc734291" : "development";
+var BUILD_ID = true ? "05a6c23e6d" : "development";
 var emptyViewer = () => ({
   slots: [null, null],
   active: 0,
@@ -247137,6 +247137,7 @@ serveStdio(() => {
             "utf8"
           ),
           _meta: {
+            ui: { permissions: { clipboardWrite: {} } },
             "openai/ui": {
               preferredDisplayMode: "fullscreen",
               availableDisplayModes: ["inline", "fullscreen"]

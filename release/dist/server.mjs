@@ -245899,8 +245899,8 @@ function G(B, Q, F, V, q) {
 import { readFile as readFile5 } from "node:fs/promises";
 
 // src/shared.ts
-var VERSION = "0.7.18";
-var BUILD_ID = true ? "809ff980f7" : "development";
+var VERSION = "0.7.19";
+var BUILD_ID = true ? "fc44d9d3e7" : "development";
 var emptyViewer = () => ({
   slots: [null, null],
   active: 0,

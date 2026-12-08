@@ -19,6 +19,7 @@ import { ancestors, errorText } from "./file-utils.js";
 import { useWorkspaceSearch } from "./useWorkspaceSearch.js";
 import type { OpenTarget } from "./file-utils.js";
 import { useCodeNavigation } from "./useCodeNavigation.js";
+import { syncWorkspaceState } from "./workspace-state.js";
 
 export function useWorkspace(binding: Binding) {
   const alive = useRef(true);
@@ -261,20 +262,7 @@ export function useWorkspace(binding: Binding) {
               .map(([path, error]) => `${path || "项目目录"}：${error}`)
               .join("；"),
           );
-          setStored((old) => {
-            const current = old.viewer.slots[1];
-            const file = current && data.files[current.path];
-            if (!old.viewer.diff || !file || file.head.exists) return old;
-            return {
-              ...old,
-              viewer: {
-                ...old.viewer,
-                slots: [current, null],
-                active: 0,
-                diff: false,
-              },
-            };
-          });
+          setStored((old) => syncWorkspaceState(old, data, state.expanded));
         }
         refreshError.current = Object.values(data.errors).join("；") || null;
         return !refreshError.current;
@@ -348,6 +336,8 @@ export function useWorkspace(binding: Binding) {
         paths: [],
       });
       if (data.errors[path]) throw new Error(data.errors[path]);
+      if (!Object.hasOwn(data.directories, path))
+        throw new Error("目录已不存在或已变为文件，请刷新后重试");
       return data.directories[path] ?? [];
     },
     [call],

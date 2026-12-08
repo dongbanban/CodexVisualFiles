@@ -1,5 +1,6 @@
 import { DefinitionFiles } from "./workspace-definition.js";
 import { WorkspaceFiles } from "./workspace-files.js";
+import { workspaceSnapshot } from "./workspace-snapshot.js";
 import { searchWorkspace } from "./workspace-search.js";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -333,33 +334,7 @@ export class Workspace {
     paths: string[],
     knownFiles: Record<string, string> = {},
   ): Promise<Snapshot> {
-    await this.refreshInfo();
-    const snapshot: Snapshot = {
-      info: this.info,
-      directories: Object.create(null),
-      files: Object.create(null),
-      errors: Object.create(null),
-    };
-    await Promise.all(
-      [...new Set(["", ...directories])].map(async (path) => {
-        try {
-          snapshot.directories[path] = await this.list(path);
-        } catch (error) {
-          snapshot.errors[path] = message(error);
-        }
-      }),
-    );
-    await Promise.all(
-      [...new Set(paths)].map(async (path) => {
-        try {
-          const file = await this.file(path);
-          if (knownFiles[path] !== file.signature) snapshot.files[path] = file;
-        } catch (error) {
-          snapshot.errors[path] = message(error);
-        }
-      }),
-    );
-    return snapshot;
+    return workspaceSnapshot(this, directories, paths, knownFiles);
   }
   async reference(path: string) {
     const absolutePath = await this.path(path);

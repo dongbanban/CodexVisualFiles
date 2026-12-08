@@ -245900,7 +245900,7 @@ import { readFile as readFile5 } from "node:fs/promises";
 
 // src/shared.ts
 var VERSION = "0.7.18";
-var BUILD_ID = true ? "2abcf5fefe" : "development";
+var BUILD_ID = true ? "809ff980f7" : "development";
 var emptyViewer = () => ({
   slots: [null, null],
   active: 0,
@@ -246173,6 +246173,39 @@ var WorkspaceFiles = class {
     return data;
   }
 };
+
+// src/workspace-snapshot.ts
+async function workspaceSnapshot(workspace, directories, paths, knownFiles) {
+  await workspace.refreshInfo();
+  const snapshot = {
+    info: workspace.info,
+    directories: /* @__PURE__ */ Object.create(null),
+    files: /* @__PURE__ */ Object.create(null),
+    errors: /* @__PURE__ */ Object.create(null)
+  };
+  await Promise.all(
+    [.../* @__PURE__ */ new Set(["", ...directories])].map(async (path) => {
+      try {
+        snapshot.directories[path] = await workspace.list(path);
+      } catch (error62) {
+        const code = error62.code;
+        if (path && (code === "ENOENT" || code === "ENOTDIR")) return;
+        snapshot.errors[path] = error62 instanceof Error ? error62.message : String(error62);
+      }
+    })
+  );
+  await Promise.all(
+    [...new Set(paths)].map(async (path) => {
+      try {
+        const file2 = await workspace.file(path);
+        if (knownFiles[path] !== file2.signature) snapshot.files[path] = file2;
+      } catch (error62) {
+        snapshot.errors[path] = error62 instanceof Error ? error62.message : String(error62);
+      }
+    })
+  );
+  return snapshot;
+}
 
 // src/workspace-search.ts
 import { spawn } from "node:child_process";
@@ -246525,33 +246558,7 @@ var Workspace = class _Workspace {
     );
   }
   async snapshot(directories, paths, knownFiles = {}) {
-    await this.refreshInfo();
-    const snapshot = {
-      info: this.info,
-      directories: /* @__PURE__ */ Object.create(null),
-      files: /* @__PURE__ */ Object.create(null),
-      errors: /* @__PURE__ */ Object.create(null)
-    };
-    await Promise.all(
-      [.../* @__PURE__ */ new Set(["", ...directories])].map(async (path) => {
-        try {
-          snapshot.directories[path] = await this.list(path);
-        } catch (error62) {
-          snapshot.errors[path] = message(error62);
-        }
-      })
-    );
-    await Promise.all(
-      [...new Set(paths)].map(async (path) => {
-        try {
-          const file2 = await this.file(path);
-          if (knownFiles[path] !== file2.signature) snapshot.files[path] = file2;
-        } catch (error62) {
-          snapshot.errors[path] = message(error62);
-        }
-      })
-    );
-    return snapshot;
+    return workspaceSnapshot(this, directories, paths, knownFiles);
   }
   async reference(path) {
     const absolutePath = await this.path(path);
